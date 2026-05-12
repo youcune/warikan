@@ -1,0 +1,603 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>わりかん - 途中帰り計算</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@300;400;500;700;900&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0e0b1a;
+      --bg2: #16112a;
+      --card: rgba(255,255,255,0.04);
+      --card-border: rgba(255,255,255,0.08);
+      --gold: #f5c842;
+      --gold-dim: rgba(245,200,66,0.15);
+      --amber: #ff9500;
+      --coral: #ff6b6b;
+      --coral-dim: rgba(255,107,107,0.12);
+      --teal: #4ecdc4;
+      --teal-dim: rgba(78,205,196,0.12);
+      --text: #f0e6d3;
+      --text-dim: rgba(240,230,211,0.5);
+      --text-dimmer: rgba(240,230,211,0.3);
+      --radius: 16px;
+      --radius-sm: 10px;
+    }
+
+    html { font-family: 'Noto Sans JP', sans-serif; background: var(--bg); color: var(--text); min-height: 100dvh; }
+
+    body {
+      min-height: 100dvh;
+      background: radial-gradient(ellipse at 20% 0%, rgba(120,40,180,0.25) 0%, transparent 60%),
+                  radial-gradient(ellipse at 80% 100%, rgba(255,100,60,0.15) 0%, transparent 60%),
+                  var(--bg);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 24px 16px 48px;
+    }
+
+    /* ── Views ── */
+    .view { display: none; width: 100%; max-width: 480px; }
+    .view.active { display: flex; flex-direction: column; gap: 20px; animation: fadeUp .35s ease; }
+    @keyframes fadeUp { from { opacity:0; transform:translateY(14px); } to { opacity:1; transform:translateY(0); } }
+
+    /* ── Header ── */
+    .app-header { text-align: center; padding: 16px 0 4px; }
+    .app-header .emoji { font-size: 2.8rem; display: block; margin-bottom: 6px; filter: drop-shadow(0 0 12px rgba(245,200,66,0.5)); }
+    .app-header h1 { font-size: 1.5rem; font-weight: 900; letter-spacing: .04em; }
+    .app-header p { color: var(--text-dim); font-size: .85rem; margin-top: 4px; }
+
+    /* ── Card ── */
+    .card {
+      background: var(--card);
+      border: 1px solid var(--card-border);
+      border-radius: var(--radius);
+      padding: 24px;
+      backdrop-filter: blur(12px);
+    }
+    .card-title { font-size: .75rem; font-weight: 500; letter-spacing: .08em; color: var(--text-dim); text-transform: uppercase; margin-bottom: 16px; }
+
+    /* ── Stat ── */
+    .stat-row { display: flex; gap: 12px; }
+    .stat {
+      flex: 1;
+      background: var(--card);
+      border: 1px solid var(--card-border);
+      border-radius: var(--radius-sm);
+      padding: 16px;
+      text-align: center;
+    }
+    .stat .label { font-size: .72rem; color: var(--text-dim); letter-spacing: .06em; margin-bottom: 6px; }
+    .stat .value { font-size: 2rem; font-weight: 900; line-height: 1; }
+    .stat .value.gold { color: var(--gold); }
+    .stat .value.coral { color: var(--coral); }
+    .stat .value.teal { color: var(--teal); }
+    .stat .unit { font-size: .75rem; color: var(--text-dim); margin-top: 2px; }
+
+    /* ── Number input ── */
+    .num-input-group { display: flex; align-items: center; gap: 16px; justify-content: center; }
+    .num-input-group button {
+      width: 48px; height: 48px; border-radius: 50%;
+      border: 2px solid var(--card-border);
+      background: var(--card);
+      color: var(--text);
+      font-size: 1.6rem; line-height: 1;
+      cursor: pointer;
+      transition: border-color .2s, background .2s, transform .1s;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .num-input-group button:hover { border-color: var(--gold); background: var(--gold-dim); }
+    .num-input-group button:active { transform: scale(.9); }
+    .num-display {
+      font-size: 3.5rem; font-weight: 900; min-width: 80px; text-align: center;
+      color: var(--gold); line-height: 1;
+    }
+
+    /* ── Money input ── */
+    .money-field { margin-bottom: 16px; }
+    .money-field label { display: block; font-size: .78rem; color: var(--text-dim); letter-spacing: .06em; margin-bottom: 8px; }
+    .money-input-wrap { position: relative; }
+    .money-input-wrap .yen {
+      position: absolute; left: 16px; top: 50%; transform: translateY(-50%);
+      font-size: 1.1rem; color: var(--text-dim);
+    }
+    .money-input-wrap input[type="number"], .money-input-wrap input[type="text"] {
+      width: 100%; padding: 14px 14px 14px 36px;
+      background: rgba(255,255,255,0.05);
+      border: 1.5px solid var(--card-border);
+      border-radius: var(--radius-sm);
+      color: var(--text); font-size: 1.2rem; font-weight: 700;
+      font-family: inherit;
+      outline: none;
+      transition: border-color .2s;
+      -moz-appearance: textfield;
+    }
+    input[type="number"]::-webkit-inner-spin-button,
+    input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; }
+    .money-input-wrap input:focus { border-color: var(--gold); }
+
+    /* ── Buttons ── */
+    .btn {
+      width: 100%; padding: 16px;
+      border: none; border-radius: var(--radius-sm);
+      font-family: inherit; font-size: 1rem; font-weight: 700;
+      cursor: pointer; transition: opacity .2s, transform .1s;
+      display: flex; align-items: center; justify-content: center; gap: 8px;
+    }
+    .btn:active { transform: scale(.98); opacity: .85; }
+    .btn-gold { background: linear-gradient(135deg, var(--gold), var(--amber)); color: #1a0800; }
+    .btn-coral { background: linear-gradient(135deg, #ff6b6b, #ff4040); color: #fff; }
+    .btn-teal { background: linear-gradient(135deg, var(--teal), #38b2aa); color: #0a1f1e; }
+    .btn-ghost { background: transparent; border: 1.5px solid var(--card-border); color: var(--text-dim); font-size: .85rem; padding: 12px; }
+    .btn-ghost:hover { border-color: var(--text-dimmer); color: var(--text); }
+
+    /* ── History ── */
+    .history-list { display: flex; flex-direction: column; gap: 10px; }
+    .history-item {
+      background: var(--card);
+      border: 1px solid var(--card-border);
+      border-radius: var(--radius-sm);
+      padding: 14px 16px;
+      display: flex; justify-content: space-between; align-items: center;
+      animation: fadeUp .3s ease;
+    }
+    .history-item.leave { border-left: 3px solid var(--coral); }
+    .history-item.final { border-left: 3px solid var(--teal); }
+    .history-item .hi-left .badge {
+      font-size: .7rem; font-weight: 700; letter-spacing: .06em;
+      padding: 2px 8px; border-radius: 20px; margin-bottom: 4px; display: inline-block;
+    }
+    .history-item.leave .badge { background: var(--coral-dim); color: var(--coral); }
+    .history-item.final .badge { background: var(--teal-dim); color: var(--teal); }
+    .history-item .hi-left .desc { font-size: .82rem; color: var(--text-dim); }
+    .history-item .hi-right { text-align: right; }
+    .history-item .hi-right .amount { font-size: 1.1rem; font-weight: 900; color: var(--gold); }
+    .history-item .hi-right .sub { font-size: .75rem; color: var(--text-dim); }
+
+    /* ── Result box ── */
+    .result-box {
+      background: var(--gold-dim);
+      border: 1.5px solid rgba(245,200,66,0.3);
+      border-radius: var(--radius-sm);
+      padding: 20px;
+      text-align: center;
+      margin-top: 8px;
+    }
+    .result-box .result-label { font-size: .78rem; color: var(--gold); letter-spacing: .08em; margin-bottom: 6px; }
+    .result-box .result-amount { font-size: 2.6rem; font-weight: 900; color: var(--gold); line-height: 1; }
+    .result-box .result-sub { font-size: .8rem; color: var(--text-dim); margin-top: 6px; }
+
+    /* ── Celebration ── */
+    .celebrate { text-align: center; padding: 12px 0; }
+    .celebrate .big-emoji { font-size: 3.5rem; display: block; margin-bottom: 8px; animation: bounce 1s ease infinite alternate; }
+    @keyframes bounce { from { transform: scale(1); } to { transform: scale(1.15) rotate(5deg); } }
+    .celebrate h2 { font-size: 1.4rem; font-weight: 900; }
+    .celebrate p { color: var(--text-dim); font-size: .85rem; margin-top: 4px; }
+
+    /* ── Final amount big ── */
+    .final-amount-box {
+      background: linear-gradient(135deg, rgba(78,205,196,0.15), rgba(78,205,196,0.05));
+      border: 2px solid rgba(78,205,196,0.4);
+      border-radius: var(--radius);
+      padding: 28px;
+      text-align: center;
+    }
+    .final-amount-box .label { font-size: .78rem; color: var(--teal); letter-spacing: .08em; margin-bottom: 8px; }
+    .final-amount-box .amount { font-size: 3.2rem; font-weight: 900; color: var(--teal); line-height: 1; }
+    .final-amount-box .sub { font-size: .85rem; color: var(--text-dim); margin-top: 8px; }
+
+    /* ── Divider ── */
+    .divider { height: 1px; background: var(--card-border); margin: 4px 0; }
+
+    /* ── Empty state ── */
+    .empty { text-align: center; padding: 28px 0; color: var(--text-dimmer); font-size: .85rem; }
+
+    /* ── Setup ── */
+    #setup .setup-label { text-align: center; font-size: .85rem; color: var(--text-dim); margin-bottom: 20px; }
+
+    /* ── Responsive ── */
+    @media (max-width: 400px) {
+      .stat .value { font-size: 1.6rem; }
+      .result-box .result-amount { font-size: 2rem; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- ── VIEW: Setup ── -->
+<div class="view active" id="setup">
+  <div class="app-header">
+    <span class="emoji">🍺</span>
+    <h1>わりかん</h1>
+    <p>途中帰りも公平に精算</p>
+  </div>
+  <div class="card">
+    <div class="card-title">参加人数</div>
+    <p class="setup-label">今日は何人で飲みますか？</p>
+    <div class="num-input-group">
+      <button id="decBtn" onclick="changePeople(-1)">−</button>
+      <div class="num-display" id="setupCount">4</div>
+      <button onclick="changePeople(1)">＋</button>
+    </div>
+  </div>
+  <button class="btn btn-gold" onclick="startParty()">
+    <span>🥂</span> 飲み会スタート！
+  </button>
+</div>
+
+<!-- ── VIEW: Main ── -->
+<div class="view" id="main">
+  <div class="app-header">
+    <span class="emoji">🍻</span>
+    <h1>わりかん</h1>
+  </div>
+
+  <!-- Stats -->
+  <div class="stat-row">
+    <div class="stat">
+      <div class="label">現在の人数</div>
+      <div class="value gold" id="currentCount">—</div>
+      <div class="unit">人</div>
+    </div>
+    <div class="stat">
+      <div class="label">帰った人数</div>
+      <div class="value coral" id="leftCount">0</div>
+      <div class="unit">人</div>
+    </div>
+    <div class="stat">
+      <div class="label">回収済み</div>
+      <div class="value teal" id="collectedDisplay">0</div>
+      <div class="unit">円</div>
+    </div>
+  </div>
+
+  <!-- Actions -->
+  <button class="btn btn-coral" onclick="showLeaveForm()">
+    <span>🚶</span> 帰る人がいる
+  </button>
+  <button class="btn btn-teal" onclick="showFinalForm()">
+    <span>🎉</span> お開き！最終精算
+  </button>
+
+  <!-- History -->
+  <div>
+    <div class="card-title" style="padding: 0 4px 8px;">精算履歴</div>
+    <div class="history-list" id="historyList">
+      <div class="empty" id="emptyHistory">まだ精算はありません</div>
+    </div>
+  </div>
+
+  <button class="btn btn-ghost" onclick="confirmReset()">最初からやり直す</button>
+</div>
+
+<!-- ── VIEW: Leave form ── -->
+<div class="view" id="leaveForm">
+  <div class="app-header">
+    <span class="emoji">🚶</span>
+    <h1>途中帰り精算</h1>
+    <p id="leaveFormSub">現在 <strong id="leaveCurrentPeople">—</strong> 人</p>
+  </div>
+
+  <div class="card">
+    <div class="card-title">現時点の会計</div>
+    <div class="money-field">
+      <label>ここまでの合計金額（端数込み）</label>
+      <div class="money-input-wrap">
+        <span class="yen">¥</span>
+        <input type="number" id="currentBillInput" placeholder="例: 15000" min="0" oninput="calcLeave()" />
+      </div>
+    </div>
+
+    <div class="divider"></div>
+
+    <div class="money-field" style="margin-top:16px; margin-bottom:0;">
+      <label>帰る人数</label>
+      <div class="num-input-group" style="justify-content:flex-start; gap:12px;">
+        <button style="width:40px;height:40px;font-size:1.3rem;" onclick="changeLeaveCount(-1)">−</button>
+        <div class="num-display" id="leaveCount" style="font-size:2.4rem; min-width:50px;">1</div>
+        <button style="width:40px;height:40px;font-size:1.3rem;" onclick="changeLeaveCount(1)">＋</button>
+        <span style="color:var(--text-dim); font-size:.9rem; margin-left:4px;">人が帰る</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Result preview -->
+  <div class="result-box" id="leaveResult" style="display:none;">
+    <div class="result-label">1人あたりの支払い</div>
+    <div class="result-amount" id="leavePerPerson">—</div>
+    <div class="result-sub" id="leaveTotalPay">—</div>
+  </div>
+
+  <button class="btn btn-coral" onclick="confirmLeave()">
+    <span>✓</span> この金額で精算する
+  </button>
+  <button class="btn btn-ghost" onclick="showMain()">キャンセル</button>
+</div>
+
+<!-- ── VIEW: Final form ── -->
+<div class="view" id="finalForm">
+  <div class="app-header">
+    <span class="emoji">🎊</span>
+    <h1>最終精算</h1>
+    <p id="finalFormSub">残り <strong id="finalCurrentPeople">—</strong> 人</p>
+  </div>
+
+  <div class="card">
+    <div class="card-title">最終会計</div>
+    <div class="money-field">
+      <label>最終的な合計金額</label>
+      <div class="money-input-wrap">
+        <span class="yen">¥</span>
+        <input type="number" id="finalBillInput" placeholder="例: 25000" min="0" oninput="calcFinal()" />
+      </div>
+    </div>
+    <div style="font-size:.8rem; color:var(--text-dim); margin-top:4px;">
+      回収済み: <strong id="finalCollectedDisplay" style="color:var(--teal);">¥0</strong> を除いて計算します
+    </div>
+  </div>
+
+  <div class="result-box" id="finalResult" style="display:none; background: rgba(78,205,196,0.1); border-color: rgba(78,205,196,0.3);">
+    <div class="result-label" style="color:var(--teal);">残りメンバー 1人あたり</div>
+    <div class="result-amount" id="finalPerPerson" style="color:var(--teal);">—</div>
+    <div class="result-sub" id="finalRemaining">—</div>
+  </div>
+
+  <button class="btn btn-teal" onclick="confirmFinal()">
+    <span>🎉</span> 精算完了！
+  </button>
+  <button class="btn btn-ghost" onclick="showMain()">キャンセル</button>
+</div>
+
+<!-- ── VIEW: Complete ── -->
+<div class="view" id="complete">
+  <div class="celebrate">
+    <span class="big-emoji">🎉</span>
+    <h2>お疲れさまでした！</h2>
+    <p>楽しい飲み会でしたか？</p>
+  </div>
+
+  <div class="final-amount-box">
+    <div class="label">残りメンバー 1人あたり</div>
+    <div class="amount" id="completeFinalAmount">—</div>
+    <div class="sub" id="completeSub">—</div>
+  </div>
+
+  <!-- Full summary -->
+  <div>
+    <div class="card-title" style="padding: 0 4px 8px;">精算サマリー</div>
+    <div class="history-list" id="completeHistory"></div>
+  </div>
+
+  <div class="card" id="completeTotalCard">
+    <div style="display:flex; justify-content:space-between; align-items:center;">
+      <span style="font-size:.85rem; color:var(--text-dim);">合計回収額</span>
+      <span style="font-size:1.2rem; font-weight:900; color:var(--gold);" id="completeTotalCollected">—</span>
+    </div>
+  </div>
+
+  <button class="btn btn-gold" onclick="confirmReset()">
+    <span>🍺</span> 新しい飲み会を始める
+  </button>
+</div>
+
+<script>
+  // ── State ──
+  const STORAGE_KEY = 'warikan_v2';
+  let state = { totalPeople: 0, currentPeople: 0, totalPaidSoFar: 0, history: [] };
+  let setupCount = 4;
+  let leaveCount = 1;
+
+  function save() { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
+  function load() {
+    const d = localStorage.getItem(STORAGE_KEY);
+    if (d) { state = JSON.parse(d); return true; }
+    return false;
+  }
+
+  // ── Navigation ──
+  function showView(id) {
+    document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+    document.getElementById(id).classList.add('active');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+  function showMain() { updateMainUI(); showView('main'); }
+
+  // ── Setup ──
+  function changePeople(d) {
+    setupCount = Math.max(2, setupCount + d);
+    document.getElementById('setupCount').textContent = setupCount;
+    document.getElementById('decBtn').disabled = setupCount <= 2;
+  }
+
+  function startParty() {
+    state = { totalPeople: setupCount, currentPeople: setupCount, totalPaidSoFar: 0, history: [] };
+    save();
+    showMain();
+  }
+
+  // ── Main UI ──
+  function updateMainUI() {
+    document.getElementById('currentCount').textContent = state.currentPeople;
+    document.getElementById('leftCount').textContent = state.totalPeople - state.currentPeople;
+    document.getElementById('collectedDisplay').textContent = fmt(state.totalPaidSoFar);
+    renderHistory();
+  }
+
+  function renderHistory() {
+    const list = document.getElementById('historyList');
+    const empty = document.getElementById('emptyHistory');
+    if (state.history.length === 0) {
+      empty.style.display = 'block';
+      list.querySelectorAll('.history-item').forEach(el => el.remove());
+      return;
+    }
+    empty.style.display = 'none';
+    list.querySelectorAll('.history-item').forEach(el => el.remove());
+    state.history.slice().reverse().forEach(h => {
+      const el = document.createElement('div');
+      el.className = `history-item ${h.type}`;
+      if (h.type === 'leave') {
+        el.innerHTML = `
+          <div class="hi-left">
+            <span class="badge">途中帰り</span>
+            <div class="desc">${h.count}人が帰る（残り${h.remaining}人）</div>
+          </div>
+          <div class="hi-right">
+            <div class="amount">¥${fmt(h.perPerson)}/人</div>
+            <div class="sub">計 ¥${fmt(h.total)}</div>
+          </div>`;
+      } else {
+        el.innerHTML = `
+          <div class="hi-left">
+            <span class="badge">お開き</span>
+            <div class="desc">${h.count}人で最終精算</div>
+          </div>
+          <div class="hi-right">
+            <div class="amount">¥${fmt(h.perPerson)}/人</div>
+            <div class="sub">計 ¥${fmt(h.total)}</div>
+          </div>`;
+      }
+      list.appendChild(el);
+    });
+  }
+
+  // ── Leave form ──
+  function showLeaveForm() {
+    leaveCount = 1;
+    document.getElementById('leaveCurrentPeople').textContent = state.currentPeople;
+    document.getElementById('leaveCount').textContent = 1;
+    document.getElementById('currentBillInput').value = '';
+    document.getElementById('leaveResult').style.display = 'none';
+    showView('leaveForm');
+  }
+
+  function changeLeaveCount(d) {
+    leaveCount = Math.min(state.currentPeople - 1, Math.max(1, leaveCount + d));
+    document.getElementById('leaveCount').textContent = leaveCount;
+    calcLeave();
+  }
+
+  function calcLeave() {
+    const bill = parseInt(document.getElementById('currentBillInput').value) || 0;
+    if (bill <= 0) { document.getElementById('leaveResult').style.display = 'none'; return; }
+    const remaining = bill - state.totalPaidSoFar;
+    if (remaining <= 0) { document.getElementById('leaveResult').style.display = 'none'; return; }
+    const perPerson = Math.ceil(remaining / state.currentPeople);
+    const total = perPerson * leaveCount;
+    document.getElementById('leavePerPerson').textContent = `¥${fmt(perPerson)}`;
+    document.getElementById('leaveTotalPay').textContent = `${leaveCount}人合計: ¥${fmt(total)}`;
+    document.getElementById('leaveResult').style.display = 'block';
+  }
+
+  function confirmLeave() {
+    const bill = parseInt(document.getElementById('currentBillInput').value) || 0;
+    if (bill <= 0) { alert('会計金額を入力してください'); return; }
+    const remaining = bill - state.totalPaidSoFar;
+    if (remaining <= 0) { alert('回収済み金額より会計が少ないです'); return; }
+    const perPerson = Math.ceil(remaining / state.currentPeople);
+    const total = perPerson * leaveCount;
+    state.totalPaidSoFar += total;
+    state.currentPeople -= leaveCount;
+    state.history.push({ type: 'leave', count: leaveCount, perPerson, total, remaining: state.currentPeople });
+    save();
+    showMain();
+  }
+
+  // ── Final form ──
+  function showFinalForm() {
+    document.getElementById('finalCurrentPeople').textContent = state.currentPeople;
+    document.getElementById('finalBillInput').value = '';
+    document.getElementById('finalResult').style.display = 'none';
+    document.getElementById('finalCollectedDisplay').textContent = `¥${fmt(state.totalPaidSoFar)}`;
+    showView('finalForm');
+  }
+
+  function calcFinal() {
+    const bill = parseInt(document.getElementById('finalBillInput').value) || 0;
+    if (bill <= 0) { document.getElementById('finalResult').style.display = 'none'; return; }
+    const remaining = Math.max(0, bill - state.totalPaidSoFar);
+    const perPerson = remaining === 0 ? 0 : Math.ceil(remaining / state.currentPeople);
+    document.getElementById('finalPerPerson').textContent = `¥${fmt(perPerson)}`;
+    document.getElementById('finalRemaining').textContent = `残額 ¥${fmt(remaining)} ÷ ${state.currentPeople}人`;
+    document.getElementById('finalResult').style.display = 'block';
+  }
+
+  function confirmFinal() {
+    const bill = parseInt(document.getElementById('finalBillInput').value) || 0;
+    if (bill <= 0) { alert('最終金額を入力してください'); return; }
+    const remaining = Math.max(0, bill - state.totalPaidSoFar);
+    const perPerson = remaining === 0 ? 0 : Math.ceil(remaining / state.currentPeople);
+    const total = perPerson * state.currentPeople;
+    state.history.push({ type: 'final', count: state.currentPeople, perPerson, total, billTotal: bill });
+    state.totalPaidSoFar += total;
+    save();
+    showComplete(perPerson, bill);
+  }
+
+  function showComplete(perPerson, totalBill) {
+    document.getElementById('completeFinalAmount').textContent = `¥${fmt(perPerson)}`;
+    document.getElementById('completeSub').textContent = `合計 ¥${fmt(totalBill)}`;
+    document.getElementById('completeTotalCollected').textContent = `¥${fmt(state.totalPaidSoFar)}`;
+    const list = document.getElementById('completeHistory');
+    list.innerHTML = '';
+    state.history.forEach(h => {
+      const el = document.createElement('div');
+      el.className = `history-item ${h.type}`;
+      if (h.type === 'leave') {
+        el.innerHTML = `
+          <div class="hi-left">
+            <span class="badge">途中帰り</span>
+            <div class="desc">${h.count}人が帰る（残り${h.remaining}人）</div>
+          </div>
+          <div class="hi-right">
+            <div class="amount">¥${fmt(h.perPerson)}/人</div>
+            <div class="sub">計 ¥${fmt(h.total)}</div>
+          </div>`;
+      } else {
+        el.innerHTML = `
+          <div class="hi-left">
+            <span class="badge">お開き</span>
+            <div class="desc">${h.count}人で最終精算</div>
+          </div>
+          <div class="hi-right">
+            <div class="amount">¥${fmt(h.perPerson)}/人</div>
+            <div class="sub">計 ¥${fmt(h.total)}</div>
+          </div>`;
+      }
+      list.appendChild(el);
+    });
+    showView('complete');
+  }
+
+  // ── Reset ──
+  function confirmReset() {
+    if (!confirm('最初からやり直しますか？')) return;
+    localStorage.removeItem(STORAGE_KEY);
+    state = { totalPeople: 0, currentPeople: 0, totalPaidSoFar: 0, history: [] };
+    setupCount = 4;
+    document.getElementById('setupCount').textContent = 4;
+    showView('setup');
+  }
+
+  // ── Util ──
+  function fmt(n) { return Math.round(n).toLocaleString('ja-JP'); }
+
+  // ── Init ──
+  if (load() && state.currentPeople > 0) {
+    const last = state.history[state.history.length - 1];
+    if (last && last.type === 'final') {
+      showComplete(last.perPerson, last.billTotal || state.totalPaidSoFar);
+    } else {
+      showMain();
+    }
+  } else {
+    showView('setup');
+  }
+</script>
+</body>
+</html>
